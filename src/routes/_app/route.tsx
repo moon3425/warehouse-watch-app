@@ -110,9 +110,6 @@ function LoginCard() {
       className="mx-auto mt-16 flex w-full max-w-sm flex-col gap-3 rounded-xl border border-border bg-card p-6"
     >
       <h2 className="font-display text-lg font-semibold">Sign in</h2>
-      <p className="text-sm text-muted-foreground">
-        This tool is private — one password.
-      </p>
       <input
         type="password"
         value={password}
