@@ -8,10 +8,10 @@ export const Route = createFileRoute('/_app')({
   component: AppLayout,
 })
 
+// Alerts stays reachable at /alerts but out of the nav — it's a personal feature.
 const tabs = [
   { to: '/', label: 'Inventory', exact: true },
   { to: '/warehouses', label: 'Warehouses', exact: false },
-  { to: '/alerts', label: 'Alerts', exact: false },
 ] as const
 
 function AppLayout() {
@@ -41,10 +41,6 @@ function AppLayout() {
             <h1 className="mt-1 font-display text-3xl font-semibold tracking-tight">
               Costco tracker
             </h1>
-            <p className="mt-1 max-w-xl text-sm text-muted-foreground">
-              Live prices, deals, and real per-warehouse stock — no
-              subscription, no login to Costco.
-            </p>
           </div>
           <a
             href="https://pawandanani.com"
