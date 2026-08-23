@@ -1,0 +1,66 @@
+import {
+  HeadContent,
+  Scripts,
+  createRootRouteWithContext,
+} from '@tanstack/react-router'
+
+import appCss from '../styles.css?url'
+
+import { MotionProvider } from '#/lib/motion/motion-provider'
+
+import type { QueryClient } from '@tanstack/react-query'
+import type { ReactNode } from 'react'
+
+/* Only the three families the site uses; loaded as <link> (with preconnect)
+   rather than a CSS @import so discovery isn't serialised behind the stylesheet. */
+const FONTS_HREF =
+  'https://fonts.googleapis.com/css2?family=Inter:wght@100..900&family=JetBrains+Mono:wght@100..800&family=Space+Grotesk:wght@300..700&display=swap'
+
+interface MyRouterContext {
+  queryClient: QueryClient
+}
+
+export const Route = createRootRouteWithContext<MyRouterContext>()({
+  head: () => ({
+    meta: [
+      { charSet: 'utf-8' },
+      { name: 'viewport', content: 'width=device-width, initial-scale=1' },
+      { title: 'Warehouse Watch — Costco tracker' },
+      {
+        name: 'description',
+        content:
+          'Live Costco prices, deals, and per-warehouse stock — a subscription-free tracker.',
+      },
+      // Private, password-gated personal tool — keep it out of search.
+      { name: 'robots', content: 'noindex' },
+    ],
+    links: [
+      { rel: 'icon', href: '/favicon.svg', type: 'image/svg+xml' },
+      { rel: 'icon', href: '/favicon.ico', sizes: '256x256' },
+      { rel: 'apple-touch-icon', href: '/apple-touch-icon.png' },
+      { rel: 'preconnect', href: 'https://fonts.googleapis.com' },
+      {
+        rel: 'preconnect',
+        href: 'https://fonts.gstatic.com',
+        crossOrigin: 'anonymous',
+      },
+      { rel: 'stylesheet', href: FONTS_HREF },
+      { rel: 'stylesheet', href: appCss },
+    ],
+  }),
+  shellComponent: RootDocument,
+})
+
+function RootDocument({ children }: { children: ReactNode }) {
+  return (
+    <html lang="en">
+      <head>
+        <HeadContent />
+      </head>
+      <body>
+        <MotionProvider>{children}</MotionProvider>
+        <Scripts />
+      </body>
+    </html>
+  )
+}

@@ -1,0 +1,20 @@
+node_modules
+.DS_Store
+dist
+dist-ssr
+*.local
+.nitro
+.tanstack
+.wrangler
+.output
+.vinxi
+__unconfig*
+todos.json
+
+# vercel
+.vercel
+
+# env files with secrets (DATABASE_URL, APP_PASSWORD, SESSION_SECRET, …)
+.env
+.env*
+!.env.example
