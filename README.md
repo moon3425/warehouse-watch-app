@@ -6,9 +6,10 @@ in-warehouse stock**, region-wide availability scans, and back-in-stock push
 alerts — all from Costco's own public endpoints. No Costco login, no headless
 browser, no scraping HTML.
 
-**Live at:** `costco.pawandanani.com` (a subdomain CNAME to this app's own
-Vercel deployment — fully independent of the [pawandanani.com portfolio](https://github.com/pdanani/portfolio),
-no shared deploy, no shared database).
+**Live at:** https://warehouse-watch-app.vercel.app (its own Vercel project,
+Git-connected — pushes to `main` deploy; fully independent of the
+[pawandanani.com portfolio](https://github.com/pdanani/portfolio), which just
+links here. No shared deploy, no shared database).
 
 - UI: `src/routes/_app/` (TanStack Start + Tailwind v4)
 - API: `src/routes/api/costco/` (Nitro server handlers)
@@ -35,7 +36,7 @@ full diagram.
 
 ### Life of a request (checking an item's warehouse stock)
 
-1. `costco.pawandanani.com` is served SSR from this app's own deployment.
+1. `warehouse-watch-app.vercel.app` is served SSR from this app's own deployment.
 2. The UI calls `POST /api/costco/items/:id` `{action:'stock'}` with the
    signed session cookie.
 3. The function loads the item's pricing child-id from Neon, then fans out to
@@ -89,12 +90,13 @@ npm run dev                 # http://localhost:3000
 3. **Env vars** on the Vercel project: `DATABASE_URL`, `APP_PASSWORD`,
    `SESSION_SECRET`, `NTFY_TOPIC`, `CRON_SECRET`, `PUBLIC_URL`.
 4. **Tables**: `npm run db:push` (drizzle-kit), pointed at the Neon URL.
-5. **Domain**: at the DNS provider for `pawandanani.com`, add
-   `CNAME costco → cname.vercel-dns.com`, then on this Vercel project
-   `vercel domains add costco.pawandanani.com`. SSL is automatic.
-6. **Scheduler**: cron-job.org → `GET https://costco.pawandanani.com/api/costco/poll?key=<CRON_SECRET>`
+5. **Scheduler**: cron-job.org → `GET https://warehouse-watch-app.vercel.app/api/costco/poll?key=<CRON_SECRET>`
    every 10 minutes.
-7. **Phone**: install ntfy, subscribe to the `NTFY_TOPIC` string.
+6. **Phone**: install ntfy, subscribe to the `NTFY_TOPIC` string.
+
+A custom domain isn't needed; if one is ever wanted, `vercel domains add`
+on this project plus a CNAME at the registrar is all it takes — nothing in
+the repo changes.
 
 ### Free-tier fitting
 
@@ -105,12 +107,10 @@ npm run dev                 # http://localhost:3000
 - Deal scans price a bounded batch (≤60) per invocation; re-run (or cron) to
   accumulate coverage.
 
-## Why a subdomain, not a path
+## Why its own deployment, not a path on the portfolio
 
-`costco.pawandanani.com` rather than `pawandanani.com/costco`: this app and
-the portfolio are unrelated in content, audience, and stack, with no SEO or
-brand reason to unify them under one path — the standard pattern for a
-personal-site side tool (`app.`, `tools.`, `status.` subdomains everywhere).
-A subdomain means this app deploys, scales, and fails completely
-independently: no reverse proxy, no shared cookie domain, no dependency on
-whatever the portfolio happens to be hosted on.
+This app and the portfolio are unrelated in content, audience, and stack, so
+there's no reason to serve it from `pawandanani.com/costco` — that would need
+a reverse-proxy rewrite on the portfolio's host and tie this app's uptime to
+it. Its own Vercel project means it deploys, scales, and fails completely
+independently; the portfolio just links here.

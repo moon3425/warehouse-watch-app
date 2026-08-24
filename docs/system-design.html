@@ -76,10 +76,10 @@
 <div class="wrap">
   <span class="eyebrow">System design</span>
   <h1>Warehouse Watch, standalone</h1>
-  <p class="lede">Its own repo, its own Vercel deployment, its own Neon database — reachable at <code>costco.pawandanani.com</code> via a DNS CNAME, with no coupling to the portfolio's deploy. Serverless functions hold no state — every request pulls from Neon, talks to Costco's public endpoints directly, and the only long-running "process" is a free external scheduler pinging one route.</p>
+  <p class="lede">Its own repo, its own Vercel deployment, its own Neon database — reachable at <code>warehouse-watch-app.vercel.app</code>, with no coupling to the portfolio's deploy. Serverless functions hold no state — every request pulls from Neon, talks to Costco's public endpoints directly, and the only long-running "process" is a free external scheduler pinging one route.</p>
 
   <figure>
-    <svg viewBox="0 0 1060 700" role="img" aria-label="System diagram: the browser loads costco.pawandanani.com from its own Vercel project, where TanStack Start UI calls Nitro serverless functions; functions read and write Neon Postgres over HTTPS and fetch Costco's public APIs; cron-job.org pings the poll endpoint every 10 minutes; on a restock the poll function posts to ntfy.sh, which pushes a notification to the phone.">
+    <svg viewBox="0 0 1060 700" role="img" aria-label="System diagram: the browser loads warehouse-watch-app.vercel.app from its own Vercel project, where TanStack Start UI calls Nitro serverless functions; functions read and write Neon Postgres over HTTPS and fetch Costco's public APIs; cron-job.org pings the poll endpoint every 10 minutes; on a restock the poll function posts to ntfy.sh, which pushes a notification to the phone.">
       <defs>
         <marker id="arr" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
           <path d="M0 0 L10 5 L0 10 z" fill="currentColor" />
@@ -120,7 +120,7 @@
       <!-- ===== Clients ===== -->
       <rect x="28" y="150" width="184" height="70" rx="10" fill="var(--surface-2)" stroke="currentColor" stroke-opacity=".55" />
       <text x="120" y="179" text-anchor="middle" font-size="13" font-weight="600" fill="currentColor">Browser</text>
-      <text x="120" y="198" text-anchor="middle" font-size="10.5" font-family="var(--font-mono)" fill="var(--faint)">costco.pawandanani.com</text>
+      <text x="120" y="198" text-anchor="middle" font-size="10.5" font-family="var(--font-mono)" fill="var(--faint)">warehouse-watch-app.vercel.app</text>
 
       <rect x="28" y="560" width="184" height="70" rx="10" fill="var(--surface-2)" stroke="currentColor" stroke-opacity=".55" />
       <text x="120" y="589" text-anchor="middle" font-size="13" font-weight="600" fill="currentColor">Phone</text>
@@ -181,14 +181,14 @@
       <path d="M887 498 V595 H216" fill="none" stroke="var(--accent)" stroke-width="1.8" marker-end="url(#arrA)" />
       <text x="555" y="583" text-anchor="middle" font-size="10.5" fill="var(--accent-ink)" font-family="var(--font-mono)">push notification</text>
     </svg>
-    <figcaption><b>Everything stateless lives on Vercel; everything stateful lives in Neon.</b> Nothing here shares a deployment, a database, or an env var with the portfolio — the only link between the two is a DNS CNAME and an "← pawandanani.com" link in the header.</figcaption>
+    <figcaption><b>Everything stateless lives on Vercel; everything stateful lives in Neon.</b> Nothing here shares a deployment, a database, or an env var with the portfolio — the only link between the two is an "← pawandanani.com" link in the header.</figcaption>
   </figure>
 
   <div class="cols">
     <div class="card">
       <h2>Life of a request — checking a watch's stock</h2>
       <ol class="flow">
-        <li><span>You open <code>costco.pawandanani.com</code>; Vercel serves the SSR'd page from this app's own deployment.</span></li>
+        <li><span>You open <code>warehouse-watch-app.vercel.app</code>; Vercel serves the SSR'd page from this app's own deployment.</span></li>
         <li><span>The UI calls <code>POST /api/costco/items/:id/stock</code> with your signed session cookie.</span></li>
         <li><span>The function loads the item's child id from <b>Neon</b>, then fans out to Costco's <code>pickup</code> endpoint once per tracked warehouse.</span></li>
         <li><span>Results are written back to Neon (<code>warehouse_items</code>) and returned; the UI renders in-stock / low / out per warehouse.</span></li>
