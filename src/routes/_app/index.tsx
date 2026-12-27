@@ -1,226 +1,82 @@
-import { useEffect, useState } from 'react'
-import { createFileRoute } from '@tanstack/react-router'
-import { keepPreviousData, useMutation, useQuery } from '@tanstack/react-query'
+import {useState,useEffect} from 'react'
+import {createFileRoute} from '@tanstack/react-router'
+import {useQuery} from '@tanstack/react-query'
+import {costcoApi} from '#/lib/costco/api'
+import type {InventoryRow} from '#/server/costco/types'
+export const Route=createFileRoute('/_app/')({component:Research})
 
-import { centsToDollars, costcoApi } from '#/lib/costco/api'
-import { AvailabilityBadge, DealBadge } from '#/components/costco/badges'
-import { ItemDrawer } from '#/components/costco/item-drawer'
-
-import type { InventoryRow, InventorySort } from '#/server/costco/types'
-
-export const Route = createFileRoute('/_app/')({ component: InventoryPage })
-
-function useDebounced<T>(value: T, ms: number): T {
-  const [debounced, setDebounced] = useState(value)
-  useEffect(() => {
-    const t = setTimeout(() => setDebounced(value), ms)
-    return () => clearTimeout(t)
-  }, [value, ms])
-  return debounced
+type Offer={store:string,city:string,price:number,date:string,source:string}
+type Product={id:string,name:string,typical?:number,img?:string,row?:InventoryRow,offers:Offer[]}
+const usd=(n:number)=>Number.isFinite(n)?'$'+n.toFixed(2):'—'
+const today=()=>new Date().toISOString().slice(0,10)
+function report(slug:string,name:string,day:number,typical:number,groups:[number,string][]):Product{
+ return {id:slug.split('-')[0],name,typical,offers:groups.flatMap(([price,list])=>list.split('|').map(pair=>{const [store,city]=pair.split(':');return {store,city,price,date:'2026-12-'+day,source:'https://costcodrops.com/item/'+slug}}))}
 }
-
-const sorts: Array<{ value: InventorySort; label: string }> = [
-  { value: 'name', label: 'Name' },
-  { value: 'price_asc', label: 'Price ↑' },
-  { value: 'price_desc', label: 'Price ↓' },
-  { value: 'biggest_savings', label: 'Savings' },
-  { value: 'newest', label: 'Newest' },
-]
-
-function InventoryPage() {
-  const [search, setSearch] = useState('')
-  const q = useDebounced(search, 350)
-  const [sort, setSort] = useState<InventorySort>('name')
-  const [dealsOnly, setDealsOnly] = useState(false)
-  const [page, setPage] = useState(1)
-  const [selected, setSelected] = useState<InventoryRow | null>(null)
-  const [lookupText, setLookupText] = useState('')
-
-  const inventory = useQuery({
-    queryKey: ['costco', 'inventory', { q, sort, dealsOnly, page }],
-    queryFn: () =>
-      costcoApi.inventory({ q: q || undefined, sort, dealsOnly, page }),
-    placeholderData: keepPreviousData,
-  })
-
-  const lookup = useMutation({
-    mutationFn: async (query: string) => {
-      const { itemId } = await costcoApi.lookup(query)
-      const { row } = await costcoApi.getItem(itemId)
-      return row
-    },
-    onSuccess: (row) => {
-      setSelected(row)
-      setLookupText('')
-    },
-  })
-
-  const data = inventory.data
-  const totalPages = data
-    ? Math.max(1, Math.ceil(data.total / data.pageSize))
-    : 1
-
-  return (
-    <div className="flex flex-col gap-4">
-      <form
-        onSubmit={(e) => {
-          e.preventDefault()
-          if (lookupText.trim()) lookup.mutate(lookupText.trim())
-        }}
-        className="flex gap-2"
-      >
-        <input
-          value={lookupText}
-          onChange={(e) => setLookupText(e.target.value)}
-          placeholder="Paste a Costco URL or item # for an exact item (works even when search can't find it)"
-          className="min-w-0 flex-1 rounded-md border border-input bg-background px-3 py-2 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
-        />
-        <button
-          type="submit"
-          disabled={!lookupText.trim() || lookup.isPending}
-          className="rounded-md bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground disabled:opacity-50"
-        >
-          {lookup.isPending ? 'Looking…' : 'Look up'}
-        </button>
-      </form>
-      {lookup.isError && (
-        <p className="text-sm text-destructive">
-          {(lookup.error as Error).message}
-        </p>
-      )}
-
-      <div className="flex flex-wrap items-center gap-3">
-        <input
-          value={search}
-          onChange={(e) => {
-            setSearch(e.target.value)
-            setPage(1)
-          }}
-          placeholder="Search Costco's full catalog…"
-          className="min-w-52 flex-1 rounded-md border border-input bg-background px-3 py-2 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
-        />
-        <div className="flex rounded-md border border-border p-0.5">
-          {sorts.map((s) => (
-            <button
-              key={s.value}
-              onClick={() => {
-                setSort(s.value)
-                setPage(1)
-              }}
-              className={`rounded px-2.5 py-1 font-mono text-xs transition-colors ${
-                sort === s.value
-                  ? 'bg-secondary text-foreground'
-                  : 'text-muted-foreground hover:text-foreground'
-              }`}
-            >
-              {s.label}
-            </button>
-          ))}
-        </div>
-        <label className="flex cursor-pointer items-center gap-2 font-mono text-xs text-muted-foreground">
-          <input
-            type="checkbox"
-            checked={dealsOnly}
-            onChange={(e) => {
-              setDealsOnly(e.target.checked)
-              setPage(1)
-            }}
-            className="accent-[var(--brand)]"
-          />
-          deals only
-        </label>
-      </div>
-
-      {inventory.isLoading ? (
-        <p className="py-12 text-center text-muted-foreground">Loading…</p>
-      ) : inventory.isError ? (
-        <p className="py-12 text-center text-destructive">
-          {(inventory.error as Error).message}
-        </p>
-      ) : data && data.rows.length === 0 ? (
-        <div className="py-16 text-center">
-          <p className="font-medium">
-            Search any Costco product to get started
-          </p>
-          <p className="mt-1 text-sm text-muted-foreground">
-            Search hits Costco's live catalog — try “seiko”, “kirkland”,
-            “olipop”.
-          </p>
-        </div>
-      ) : data ? (
-        <>
-          <p className="font-mono text-xs text-muted-foreground">
-            {data.total.toLocaleString()} items
-          </p>
-          <ul className="flex flex-col overflow-hidden rounded-xl border border-border bg-card">
-            {data.rows.map((row) => (
-              <li key={row.itemId}>
-                <button
-                  onClick={() => setSelected(row)}
-                  className="flex w-full items-center gap-4 border-b border-border px-4 py-3 text-left transition-colors last:border-b-0 hover:bg-secondary/40"
-                >
-                  {row.imageUrl ? (
-                    <img
-                      src={row.imageUrl}
-                      alt=""
-                      loading="lazy"
-                      className="h-12 w-12 shrink-0 rounded-md bg-white object-contain"
-                    />
-                  ) : (
-                    <div className="h-12 w-12 shrink-0 rounded-md bg-muted" />
-                  )}
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate text-sm font-medium">{row.name}</p>
-                    <p className="truncate font-mono text-xs text-muted-foreground">
-                      {row.brand ?? row.category ?? ''}
-                    </p>
-                  </div>
-                  <DealBadge row={row} />
-                  <div className="w-20 text-right">
-                    <p className="font-mono text-sm font-semibold">
-                      {centsToDollars(row.priceCents)}
-                    </p>
-                    {row.discountCents > 0 &&
-                      row.onlinePriceCents != null &&
-                      row.onlinePriceCents !== row.priceCents && (
-                        <p className="font-mono text-xs text-muted-foreground line-through">
-                          {centsToDollars(row.onlinePriceCents)}
-                        </p>
-                      )}
-                  </div>
-                  <div className="hidden w-20 justify-end sm:flex">
-                    <AvailabilityBadge availability={row.onlineAvailability} />
-                  </div>
-                </button>
-              </li>
-            ))}
-          </ul>
-
-          {totalPages > 1 && (
-            <div className="flex items-center justify-center gap-3 font-mono text-xs">
-              <button
-                disabled={page <= 1}
-                onClick={() => setPage((p) => p - 1)}
-                className="rounded border border-border px-3 py-1 disabled:opacity-40"
-              >
-                ← prev
-              </button>
-              <span className="text-muted-foreground">
-                {page} / {totalPages}
-              </span>
-              <button
-                disabled={page >= totalPages}
-                onClick={() => setPage((p) => p + 1)}
-                className="rounded border border-border px-3 py-1 disabled:opacity-40"
-              >
-                next →
-              </button>
-            </div>
-          )}
-        </>
-      ) : null}
-
-      <ItemDrawer row={selected} onClose={() => setSelected(null)} />
-    </div>
-  )
+const featured=[
+ report('1765485-rao-s-limited-reserve-calabrian-chili-2-22-oz',"Rao’s Calabrian Chili Marinara · 2 × 22 oz",26,15.99,[[2.97,'240:Commack, NY|206:Nesconset, NY|326:Port Chester, NY'],[7.97,'306:Clifton, NJ|391:Livonia, MI'],[9.97,'1039:Brandywine, MD|1078:Glenarden, MD|238:Harrisonburg, VA|388:Oak Brook, IL|1326:Owings Mills, MD|626:Woodbridge, VA'],[14.99,'1115:Alexandria, VA|204:Fairfax, VA|340:Fredericksburg, VA|203:Glen Burnie, MD|325:Hanover, MD|327:Harrisburg, PA|243:Long Island City, NY|1093:Morganville, NJ']]),
+ report('2043259-david-s-cookies-butter-pecan-meltaways-48-oz','David’s Butter Pecan Meltaways · 48 oz',24,14.99,[[3.97,'691:Avondale, AZ|462:Carlsbad, CA|736:Chandler, AZ|781:Chula Vista, CA|481:Gilbert, AZ'],[9.97,'1634:Albany, NY|1115:Alexandria, VA|1211:Allentown, PA|1002:Antioch, CA|303:Avon, MA']]),
+ report('1170919-jennie-s-organic-coconut-bites-with-cranberries-chocolate-24-oz','Jennie’s Organic Coconut Bites · 24 oz',27,9.99,[[4.97,'1577:Avon, IN|1037:Bloomfield, MI|371:Bloomingdale, IL|1088:Bolingbrook, IL|1384:Champaign, IL'],[6.97,'1211:Allentown, PA|214:Beltsville, MD|1000:Elkridge, MD|1078:Glenarden, MD|237:Melville, NY']]),
+ report('2031153-chocmod-cocoa-truffles-2-35-2-oz-4-4-lbs','Chocmod Cocoa Truffles · 2 × 35.2 oz',25,9.97,[[5.97,'1039:Brandywine, MD|314:Colchester, VT|1000:Elkridge, MD|1078:Glenarden, MD|246:Newark, DE|247:Newport News, VA'],[7.97,'1634:Albany, NY|1685:Amherst, NY|330:Frederick, MD|243:Long Island City, NY|307:Nashua, NH|1657:Scarborough, ME']]),
+ report('1473008-kirkland-signature-salted-cashews-2-37-lbs','Kirkland Signature Salted Cashews · 2.37 lb',26,21.49,[[21.29,'674:Glendale, AZ|490:Phoenix, AZ|466:Prescott, AZ|672:Saint George, UT|1764:St. George, UT|43:Tucson, AZ'],[21.39,'460:Chula Vista, CA|403:Santee, CA']]),
+ report('2079408-aloha-organic-pb-chocolate-chip-variety-16-bars-1-98-oz','Aloha Organic Peanut Butter & Chocolate Chip · 16 bars',27,24.99,[[22.99,'649:Homestead, PA|332:Pittsburgh, PA|1769:Stone Mountain, GA']])]
+function product(row:InventoryRow):Product{const id=row.costcoItemNumber||'local-'+row.itemId;return {...featured.find(p=>p.id===id),id,name:row.name,img:row.imageUrl||undefined,row,offers:featured.find(p=>p.id===id)?.offers||[]}}
+function useLocal<T,>(key:string,initial:T){const [v,set]=useState(initial);const [ready,init]=useState(false);useEffect(()=>{try{const old=localStorage.getItem(key);if(old)set(JSON.parse(old))}catch{}init(true)},[key]);useEffect(()=>{if(ready)try{localStorage.setItem(key,JSON.stringify(v))}catch{}},[key,v,ready]);return [v,set] as const}
+function Research(){
+ const [saved,save]=useLocal<Product[]>('ww.saved.v1',[])
+ const [history,record]=useLocal<Record<string,Offer[]>>('ww.prices.v1',{})
+ const [input,type]=useState(''),[q,search]=useState(''),[mode,tab]=useState('Reports'),[sort,order]=useState('lowest'),[page,next]=useState(1),[chosen,pick]=useState<Product>(featured[0]),[note,notify]=useState(''),[deals,toggle]=useState(false)
+ const results=useQuery({queryKey:['catalog',q,page,deals,sort],enabled:mode==='Catalog'&&!!q,retry:false,queryFn:()=>costcoApi.inventory({q,page,dealsOnly:deals,sort:sort==='discount'?'biggest_savings':sort==='name'?'name':'price_asc'})})
+ const tracked=useQuery({queryKey:['ww-stores'],queryFn:costcoApi.warehouses})
+ function select(p:Product){pick(p);notify('');if(window.innerWidth<840)document.getElementById('wwdetail')?.scrollIntoView({behavior:'smooth'})}
+ async function find(){const term=input.trim().replace(/^#/,'');if(!term)return;notify('');next(1);toggle(false)
+ if(/^\d+$/.test(term)||/^https?:/.test(term)){const hit=featured.find(p=>p.id===term);if(hit){tab('Reports');select(hit);return}notify('Looking up item…');try{const {itemId}=await costcoApi.lookup(term);select(product((await costcoApi.getItem(itemId)).row))}catch{notify('Item not found. Try a product name or a different number.')}return}
+ search(term);tab('Catalog')}
+ const offers=(p:Product)=>[...p.offers,...(history[p.id]||[])]
+ const low=(p:Product)=>Math.min(...latest(offers(p)).map(o=>o.price))
+ const list=mode==='Saved'?saved:mode==='Catalog'?(results.data?.rows||[]).map(product):[...featured]
+ const discount=(p:Product)=>p.typical&&isFinite(low(p))?1-low(p)/p.typical:0
+ const sorted=mode==='Catalog'?list:[...list].sort((a,b)=>sort==='name'?a.name.localeCompare(b.name):sort==='discount'?discount(b)-discount(a):low(a)-low(b))
+ function star(p:Product){save(prev=>prev.some(s=>s.id===p.id)?prev.filter(s=>s.id!==p.id):[p,...prev])}
+ return <div id="ww"><style>{styles}</style>
+ <div className="mast"><div className="brand"><svg width="34" height="34" viewBox="0 0 36 36" fill="none" stroke="#5ae5bf" strokeWidth="2.6"><path d="M3 31V12L18 4l15 8v19H3ZM10 30V17h16v13M10 23h16"/></svg>Warehouse Watch</div><div className="line"><a href="/warehouses">Warehouses · {tracked.data?.warehouses.filter(w=>w.tracked).length??'…'}</a><button onClick={()=>tab('Saved')}>★ Saved {saved.length}</button></div></div>
+ <div className="wrap"><div className="hero"><div><small>US COSTCO &nbsp; / &nbsp; PRODUCT RESEARCH</small><h1>Find a better buy.</h1></div><form onSubmit={e=>{e.preventDefault();find()}}><input aria-label="Search Costco" placeholder="Product name, item # or Costco URL" value={input} onChange={e=>type(e.target.value)}/><button className="go">Search</button></form></div>
+ {note&&<p role="status">{note}</p>}
+ <div className="gridWW"><aside><div className="line tabs">{['Reports','Catalog','Saved'].map(x=><button className={mode===x?'on':''} key={x} onClick={()=>tab(x)}>{x}</button>)}</div>
+ <div className="line bar"><strong>{mode==='Catalog'?(q||'Search by name'):mode==='Saved'?'On this device':'Grocery finds'}</strong><select aria-label="Sort products" value={sort} onChange={e=>{order(e.target.value);next(1)}}><option value="lowest">{mode==='Catalog'?'Catalog price ↑':'Lowest price'}</option><option value="discount">Savings</option><option value="name">A – Z</option></select></div>
+ {mode==='Reports'&&<p>Selected store reports · Dec 24–27, 2026</p>}
+ {mode==='Catalog'&&<label><input type="checkbox" checked={deals} onChange={e=>{toggle(e.target.checked);next(1)}}/> Deals only</label>}
+ {mode==='Catalog'&&results.isFetching?<p>Searching Costco…</p>:sorted.length===0?<p>{mode==='Saved'?'Use the star to save a product here.':results.isError?'Search failed. Try again.':q?'No matches. Try another term.':'Search for coffee, snacks or another product above.'}</p>:sorted.map(p=><button key={p.id} className={'product '+(chosen.id===p.id?'picked':'')} onClick={()=>select(p)}>{p.img?<img alt="" src={p.img}/>:<span className="tile">{p.name.slice(0,2).toUpperCase()}</span>}<span>{p.name}<em>#{p.id} {p.row?.discountCents?' · Save '+usd(p.row.discountCents/100):''}</em></span><b>{isFinite(low(p))?usd(low(p)):p.row?.priceCents&&p.row.priceCents>0?usd(p.row.priceCents/100):'—'}<em>{isFinite(low(p))?'Store low':'Catalog'}</em></b></button>)}
+ {mode==='Catalog'&&results.data&&<div className="line bar"><button disabled={page===1} onClick={()=>next(page-1)}>Back</button>{page}<button disabled={page*results.data.pageSize>=results.data.total} onClick={()=>next(page+1)}>Next</button></div>}
+ </aside><section id="wwdetail"><Detail key={chosen.id} p={chosen} all={offers(chosen)} stores={tracked.data?.warehouses.filter(w=>w.tracked)||[]} saved={saved.some(s=>s.id===chosen.id)} star={()=>star(chosen)} add={newRows=>record(h=>({...h,[chosen.id]:[...(h[chosen.id]||[]),...newRows]}))}/></section></div></div></div>
 }
+function latest(all:Offer[]){const m=new Map<string,Offer>();for(const o of all)if((m.get(o.store)?.date||'')<=o.date)m.set(o.store,o);return [...m.values()].sort((a,b)=>a.price-b.price)}
+function Detail({p,all,stores,saved,star,add}:{p:Product,all:Offer[],stores:{name:string,costcoWarehouseNumber:string|null}[],saved:boolean,star:()=>void,add:(rows:Offer[])=>void}){
+ const rows=latest(all),[filter,filterBy]=useState(''),[flip,reverse]=useState(false),[info,msg]=useState(''),[busy,wait]=useState(false),[ids,setIds]=useState(''),[hits,stock]=useState<{warehouseName:string,stockStatus:string}[]>([]),[view,show]=useState('Prices'),[manual,amount]=useState(''),[buy,cost]=useState(''),[sell,sale]=useState(''),[label,shipping]=useState(''),[fee,rate]=useState('15'),[prep,charge]=useState('2')
+ const tracked=stores.map(w=>w.costcoWarehouseNumber).filter(Boolean).slice(0,9).join(', ')
+ const display=(view==='History'?[...all].sort((a,b)=>b.date.localeCompare(a.date)):flip?[...rows].reverse():rows).filter(o=>(o.city+' #'+o.store).toLowerCase().includes(filter.toLowerCase()))
+ const lo=rows[0]?.price,hi=rows.at(-1)?.price,avg=rows.reduce((s,r)=>s+r.price,0)/rows.length
+ const price=Number(buy||lo),landed=price+Number(prep)+Number(label),profit=Number(sell)*(1-Number(fee)/100)-landed,valid=price>0&&Number(sell)>0&&label!==''&&prep!==''&&fee!==''&&Number(fee)<=100&&[label,prep,fee].every(v=>Number(v)>=0)
+ const online=p.row?.onlinePriceCents||p.row?.priceCents||0
+ const getIDs=()=>[...new Set((ids||tracked).trim().split(/[,\s]+/).filter(Boolean))]
+ const offer=(store:string,value:number,source:string)=>({store,city:stores.find(w=>w.costcoWarehouseNumber===store)?.name||rows.find(r=>r.store===store)?.city||'Warehouse',price:value,date:today(),source})
+ async function check(kind:string){wait(true);msg('');try{if(kind==='prices'){
+ const codes=getIDs();if(!codes.length||codes.length>10||codes.some(c=>!/^\d{1,6}$/.test(c)))return msg('Enter 1–10 warehouse numbers separated by commas.')
+ const res=await fetch('/api/costco/inventory',{method:'POST',headers:{'content-type':'application/json','x-warehouse-action':'prices'},body:JSON.stringify({item:p.id,stores:codes})});const body=await res.json();if(!res.ok)return msg(body.error||'Price lookup unavailable.');const data=body.prices.map((w:{store:string,price:number})=>offer(w.store,w.price,'Scavio'));add(data);filterBy('');msg(data.length+' of '+codes.length+' stores returned a price. Missing prices are not zero.');return}
+ const id=p.row?.itemId??(await costcoApi.lookup(p.id)).itemId
+ const result=kind==='region'?await costcoApi.scanRegion(id):await costcoApi.checkStock(id);stock(result.hits);msg(result.hits.length?'Stock checked now. Prices are separate.':kind==='region'?'No results for this region.':'No stock results. Add stores under Warehouses first.')
+ }catch{msg('Lookup unavailable. Check the item and try again.')}finally{wait(false)}}
+ return <><div className="line"><small>ITEM #{p.id}</small><button className="favorite" onClick={star}>{saved?'★ Saved':'☆ Save'}</button></div>
+ <h2>{p.name}</h2><p>{online>0?'Catalog '+usd(online/100):'Catalog price unavailable'}{p.typical?'   ·   Typical reported price '+usd(p.typical):''}</p>
+ <div className="metrics">{[['Lowest',usd(lo)],['Average',usd(avg)],['Highest',usd(hi)],['Stores',rows.length]].map(([k,v])=><div key={k}><em>{k}</em><strong>{v}</strong></div>)}</div>
+ <div className="line tabs">{['Prices','History','Stock','Walmart ROI'].map(k=><button key={k} className={view===k?'on':''} onClick={()=>{show(k);msg('')}}>{k}</button>)}</div>
+ {view==='Stock'?<><h3>Warehouse inventory</h3><p>Check tracked locations or the Northeast region. Availability is separate from shelf price.</p><div className="line"><button className="go" disabled={busy} onClick={()=>check('stock')}>My warehouses</button><button disabled={busy} onClick={()=>check('region')}>Scan Northeast</button><a href="/warehouses">Add stores</a></div>{hits.map((h,i)=><div className="line bar" key={i}>{h.warehouseName}<strong>{h.stockStatus.replaceAll('_',' ')}</strong></div>)}</>:view==='Walmart ROI'?<><h3>Seller-fulfilled estimate</h3><p>Starts with the lowest recorded price. Confirm the pack size and costs first.</p><div className="calc">{[['Buy price ($)',buy||String(lo||''),cost],['Walmart sale ($)',sell,sale],['Label ($)',label,shipping],['3PL ($)',prep,charge],['Referral (%)',fee,rate]].map(([k,v,set])=><label key={String(k)}>{String(k)}<input type="number" min="0" step="0.01" value={String(v)} onChange={e=>(set as (s:string)=>void)(e.target.value)}/></label>)}</div><h3>{valid?'Profit '+usd(profit)+'  ·  ROI '+(100*profit/landed).toFixed(1)+'%':'Enter buy, sale and shipping costs'}</h3><p>{valid?'Total buy, prep and label '+usd(landed)+' · ':''}Excludes tax, returns and other costs.</p></>:<>
+ <div className="line bar"><input aria-label="Filter stores" placeholder="City, state or store #" value={filter} onChange={e=>filterBy(e.target.value)}/>{view==='Prices'&&<button onClick={()=>reverse(!flip)}>{flip?'Highest first ↓':'Lowest first ↑'}</button>}</div>
+ <p>{view==='Prices'?'Latest entry per listed store. Reports are dated, not live quotes.':'All recorded checks, newest first. New observations stay in this browser.'} {p.offers.length>0&&<a target="_blank" rel="noreferrer" href={p.offers[0].source}>CostcoDrops ↗</a>}</p>
+ <div className="scroll">{display.length===0?<p>{filter?'No matching stores.':'No store prices yet. Add a shelf price or check store IDs below.'}</p>:display.map((o,i)=><div className="offer" key={i}><span>{o.city} <em>#{o.store} · {o.source.startsWith('https')?'Report':o.source}</em></span><span className="track"><i style={{width:100*o.price/Math.max(hi,o.price)+'%'}}/></span><span>{o.date}</span><button title="Use for Walmart ROI" onClick={()=>{cost(String(o.price));show('Walmart ROI')}}>{usd(o.price)}</button></div>)}</div>
+ <details open={!rows.length}><summary>Check or record a warehouse price</summary><input aria-label="Warehouse numbers" placeholder={tracked||'Store IDs, e.g. 240, 206'} value={ids} onChange={e=>setIds(e.target.value)}/><button className="go" disabled={busy} onClick={()=>check('prices')}>Check prices</button><p>Requires Scavio. 1 credit for 1–9 stores, 2 for 10. Defaults to the first nine tracked stores.</p><input aria-label="Shelf price" placeholder="Shelf price ($)" type="number" min="0" value={manual} onChange={e=>amount(e.target.value)}/><button onClick={()=>{const a=getIDs();if(a.length!==1||!/^\d{1,6}$/.test(a[0])||!(Number(manual)>0))return msg('Enter one store number and a positive price.');add([offer(a[0],Number(manual),'Manual')]);amount('');filterBy('');msg('Price recorded on this device.')}}>Record price</button></details></>}
+ <p role="status">{busy?'Checking…':info}</p></>}
+const styles=`
+main:has(#ww){background:#f3f6fa;color:#12283c}main:has(#ww)>div{max-width:none;padding:0}main:has(#ww) header,main:has(#ww) nav{display:none}
+#ww{font:14px/1.45 Inter,Arial,sans-serif;background:#f3f6fa;color:#132d40;min-height:100vh;letter-spacing:0}#ww *{box-sizing:border-box}#ww .wrap{max-width:1280px;margin:auto;padding:32px 4%}#ww .mast,#ww .hero,#ww .line,#ww .brand,#ww form{display:flex;align-items:center;justify-content:space-between;gap:10px}#ww .mast{background:#102b40;color:white;padding:17px max(4%,calc(50% - 590px))}#ww .brand{font-size:21px;font-weight:750;letter-spacing:-.7px}#ww .mast a{color:#e4f4ff}#ww .mast button{background:#234359;border:none;color:#fff}#ww .hero{margin-bottom:24px}#ww small{color:#097b69;font-size:11px;font-weight:750;letter-spacing:1.45px}#ww h1,#ww h2,#ww h3{font-family:inherit;font-weight:750;line-height:1.15;letter-spacing:-.035em}#ww h1{font-size:clamp(28px,3vw,42px);margin-top:6px}#ww h2{font-size:26px;margin:9px 0;max-width:580px}#ww h3{font-size:21px;margin:22px 0 12px}#ww p,#ww em{color:#586e80;font-size:13px;margin:9px 0 15px}#ww em{display:block;font-style:normal;font-size:12px;margin:3px 0 0;font-weight:400}#ww a{color:#08776b;font-weight:600}#ww a:hover{text-decoration:underline}#ww button,#ww input,#ww select{border:1px solid #dce4ec;border-radius:9px;padding:10px 12px;background:white;color:#19374b;min-width:0;font:inherit}#ww button,#ww summary,#ww select{cursor:pointer;font-weight:600}#ww button:hover,#ww input:focus{border-color:#087b6b;background:#edf9f7;color:#076350}#ww button:disabled{opacity:.5;cursor:default}#ww .go{background:#087c69;color:white;border-color:#087c69}#ww .go:hover{background:#055747}#ww form{width:53%;padding:5px;background:white;border-radius:13px;border:1px solid #dbe4ee;box-shadow:0 3px 8px #16335308}#ww form input{border:none;flex:1}#ww .gridWW{display:grid;grid-template-columns:minmax(315px,36%) minmax(0,1fr);gap:20px;align-items:start}#ww aside,#ww section{background:white;border-radius:17px;border:1px solid #dee6ed;padding:20px;min-width:0;box-shadow:0 5px 12px #1c435406}#ww section{padding:26px}#ww .tabs{justify-content:start;gap:16px;border-bottom:1px solid #e0e7eb;overflow:auto}#ww .tabs button{padding:10px 1px;border-radius:0;border:0;border-bottom:3px solid transparent;color:#536a7b;white-space:nowrap}#ww .tabs .on{color:#007361;border-color:#029879}#ww .bar{margin-top:16px;flex-wrap:wrap}#ww .bar input{flex:1;min-width:130px}#ww select{font-size:12px;padding:8px}#ww .product{display:grid;align-items:center;grid-template-columns:42px 1fr auto;text-align:left;gap:11px;width:100%;font-size:14px;padding:15px 9px;border-color:transparent;border-bottom-color:#edf0f4;line-height:1.35}#ww .product b{text-align:right;color:#087766}#ww .product.picked{background:#ecfaf6;border-color:#89d7c7}#ww .tile,#ww img{width:42px;height:48px;object-fit:contain;border-radius:9px;display:grid;place-items:center}#ww .tile{background:#e9effa;color:#325389;font-size:15px}#ww .product:nth-of-type(odd) .tile{background:#fff0dc;color:#955516}#ww .metrics{display:grid;grid-template-columns:repeat(4,1fr);background:#f3f7fb;border-radius:12px;margin:20px 0 12px}#ww .metrics div{padding:15px}#ww .metrics div:first-child{background:#d9f7ed;color:#006b53;border-radius:12px}#ww .metrics strong{font-size:22px;font-variant-numeric:tabular-nums}#ww .scroll{max-height:390px;overflow:auto}#ww .offer{display:grid;grid-template-columns:1.4fr 1fr 82px 74px;gap:14px;align-items:center;padding:11px 0;border-top:1px solid #edf1f5;font-weight:600}#ww .offer span:nth-child(3){font-size:12px;font-weight:400;color:#52697b}#ww .offer button{padding:6px;color:#06745e;font-variant-numeric:tabular-nums}#ww .track,#ww i{display:block;border-radius:8px;height:7px;background:#e9eff4}#ww i{background:#29ad96}#ww details{margin-top:15px;padding:14px;background:#f5f8fb;border-radius:10px}#ww details input{max-width:100%;margin:10px 8px 0 0}#ww .calc{display:grid;grid-template-columns:1fr 1fr;gap:14px}#ww .calc input{display:block;width:100%;margin-top:6px}#ww .favorite{color:#06715e}#ww .line:not(.tabs){flex-wrap:wrap}
+@media(max-width:840px){#ww .gridWW{display:block}#ww .hero,#ww .mast{align-items:stretch;flex-direction:column}#ww .brand{justify-content:start}#ww form{width:100%}#ww aside{max-height:365px;overflow:auto;margin-bottom:14px}#ww section,#ww aside{padding:14px}#ww .wrap{padding:18px 3%}#ww .metrics div{padding:9px 6px}#ww .metrics strong{font-size:17px}#ww .offer{grid-template-columns:1fr 74px 62px;gap:6px}#ww .track{display:none}#ww .tabs{gap:11px;font-size:13px}#ww h2{font-size:22px}}
+`
